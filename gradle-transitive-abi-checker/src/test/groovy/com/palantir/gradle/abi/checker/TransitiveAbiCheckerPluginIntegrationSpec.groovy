@@ -383,6 +383,51 @@ class TransitiveAbiCheckerPluginIntegrationSpec extends IntegrationTestKitSpec {
         verifySuccess(SUB_PROJECT_NAME, result)
     }
 
+    def 'is compatible with the configuration cache'() {
+        subproject("other")
+
+        // language=gradle
+        subprojectBuild(SUB_PROJECT_NAME) << """
+            dependencies {
+                implementation 'com.palantir.conjure.java.runtime:conjure-java-jackson-serialization:7.33.0'
+                runtimeOnly project(':other')
+            }
+        """.stripIndent(true)
+        file("other/src/main/java/Other.java") <<
+                // language=java
+                """
+                public class Other {}
+                """.stripIndent(true)
+        emptyRootClass(SUB_PROJECT_NAME)
+
+        when:
+        def first = runTasks("checkAbiCompatibility", "--configuration-cache")
+        def second = runTasks("checkAbiCompatibility", "--configuration-cache", "--rerun-tasks")
+
+        then:
+        first.output.contains("Configuration cache entry stored.")
+        verifySuccess(SUB_PROJECT_NAME, first)
+        second.output.contains("Configuration cache entry reused.")
+        verifySuccess(SUB_PROJECT_NAME, second)
+    }
+
+    def 'is compatible with the configuration cache when the classes directory contains no classes'() {
+        // The classes directory exists (so the task isn't skipped) but contains no class files
+        // language=gradle
+        subprojectBuild(SUB_PROJECT_NAME) << """
+            sourceSets.main.java.destinationDirectory = layout.projectDirectory.dir('empty-classes')
+        """.stripIndent(true)
+        file("${SUB_PROJECT_NAME}/empty-classes/not-a-class.txt") << "not a class"
+
+        when:
+        def result = runTasks("checkAbiCompatibility", "--configuration-cache", "--info")
+
+        then:
+        result.output.contains("Configuration cache entry stored.")
+        result.task(":${SUB_PROJECT_NAME}:checkAbiCompatibility").getOutcome() == TaskOutcome.SUCCESS
+        result.output.contains("${SUB_PROJECT_NAME} has the java-library plugin applied, but has no classes")
+    }
+
     private File subprojectBuild(String name) {
         return file("${name}/build.gradle")
     }

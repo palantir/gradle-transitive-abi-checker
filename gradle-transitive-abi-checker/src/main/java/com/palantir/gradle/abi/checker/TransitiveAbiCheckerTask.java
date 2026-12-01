@@ -97,6 +97,9 @@ public abstract class TransitiveAbiCheckerTask extends DefaultTask {
     @Internal
     public abstract Property<AbiCheckerBuildService> getAbiCheckerService();
 
+    @Internal
+    public abstract Property<String> getProjectName();
+
     public TransitiveAbiCheckerTask() {
         setDescription("Checks the runtime classpath for ABI incompatibilities");
 
@@ -141,7 +144,6 @@ public abstract class TransitiveAbiCheckerTask extends DefaultTask {
         }
     }
 
-    @SuppressWarnings("for-rollout:IllegalMethodCalledDuringTaskExecution")
     private void internalCheckAbiConflicts() {
         TransitiveAbiCheckerExtension extension = getCheckerExtension().get();
         // Acts as the "entry point" for analyzing what classes are reachable and thus worth validating
@@ -166,7 +168,7 @@ public abstract class TransitiveAbiCheckerTask extends DefaultTask {
                     checkCompletely = true
                 }
 
-                """, getProject().getName());
+                """, getProjectName().get());
 
             return;
         }
