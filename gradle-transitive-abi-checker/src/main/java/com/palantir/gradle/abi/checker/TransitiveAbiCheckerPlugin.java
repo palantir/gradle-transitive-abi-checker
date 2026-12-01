@@ -26,6 +26,7 @@ import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.result.ResolvedArtifactResult;
 import org.gradle.api.attributes.LibraryElements;
+import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
@@ -50,7 +51,6 @@ public class TransitiveAbiCheckerPlugin implements Plugin<Project> {
         }
 
         Provider<AbiCheckerBuildService> abiCheckerBuildService = subproject
-                .getRootProject()
                 .getGradle()
                 .getSharedServices()
                 .registerIfAbsent("abiCheckerBuildService", AbiCheckerBuildService.class);
@@ -63,6 +63,7 @@ public class TransitiveAbiCheckerPlugin implements Plugin<Project> {
         TaskProvider<TransitiveAbiCheckerTask> abiCheckTask = subproject
                 .getTasks()
                 .register("checkAbiCompatibility", TransitiveAbiCheckerTask.class, task -> {
+                    task.getProjectName().set(subproject.getName());
                     task.getErrorsOutputFile()
                             .set(subproject
                                     .getLayout()
@@ -85,7 +86,7 @@ public class TransitiveAbiCheckerPlugin implements Plugin<Project> {
                     task.getProjectClassFiles()
                             .setFrom(mainSourceSet.getOutput().getClassesDirs());
 
-                    setResolvedRuntimeArtifacts(subproject, task, runtimeClasspath);
+                    setResolvedRuntimeArtifacts(subproject.getObjects(), task, runtimeClasspath);
 
                     task.getAbiCheckerService().set(abiCheckerBuildService);
 
@@ -104,13 +105,13 @@ public class TransitiveAbiCheckerPlugin implements Plugin<Project> {
      */
     @SuppressWarnings("for-rollout:TaskDependsOn")
     private static void setResolvedRuntimeArtifacts(
-            Project subproject,
+            ObjectFactory objects,
             TransitiveAbiCheckerTask task,
             NamedDomainObjectProvider<Configuration> runtimeClasspath) {
+        LibraryElements classes = objects.named(LibraryElements.class, LibraryElements.CLASSES);
         Provider<List<ResolvedArtifactResult>> resolvedArtifacts = runtimeClasspath.flatMap(r -> r.getIncoming()
-                .artifactView(view -> view.attributes(attributeContainer -> attributeContainer.attribute(
-                        LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                        subproject.getObjects().named(LibraryElements.class, LibraryElements.CLASSES))))
+                .artifactView(view -> view.attributes(attributeContainer ->
+                        attributeContainer.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, classes)))
                 .getArtifacts()
                 .getResolvedArtifacts()
                 .map(artifactResults -> artifactResults.stream()
@@ -140,7 +141,7 @@ public class TransitiveAbiCheckerPlugin implements Plugin<Project> {
                 .set(resolvedArtifacts.map(resolved -> resolved.stream()
                         .map(resolvedArtifact -> {
                             ResolvedArtifactDefinition definition =
-                                    subproject.getObjects().newInstance(ResolvedArtifactDefinition.class);
+                                    objects.newInstance(ResolvedArtifactDefinition.class);
                             definition.setup(resolvedArtifact);
                             return definition;
                         })
